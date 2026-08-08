@@ -11,7 +11,12 @@ public final class SSHAuthenticationMethod: NIOSSHClientUserAuthenticationDelega
     
     private let allImplementations: [Implementation]
     private var implementations: [Implementation]
-    
+    /// The `.custom` delegate most recently offered via `nextAuthenticationType`, so a later
+    /// `nextKeyboardInteractiveChallenge` call (which NIOSSH addresses to this
+    /// `SSHAuthenticationMethod`, not the wrapped delegate) can be forwarded to whoever actually
+    /// offered `keyboard-interactive` in the first place.
+    private var lastCustomImplementation: NIOSSHClientUserAuthenticationDelegate?
+
     internal init(
         username: String,
         offer: NIOSSHUserAuthenticationOffer.Offer
@@ -108,13 +113,38 @@ public final class SSHAuthenticationMethod: NIOSSHClientUserAuthenticationDelega
                     nextChallengePromise.fail(SSHClientError.unsupportedPrivateKeyAuthentication)
                     return
                 }
+            case .keyboardInteractive:
+                guard availableMethods.contains(.keyboardInteractive) else {
+                    nextChallengePromise.fail(SSHClientError.unsupportedKeyboardInteractiveAuthentication)
+                    return
+                }
             case .none:
                 ()
             }
-            
+
             nextChallengePromise.succeed(NIOSSHUserAuthenticationOffer(username: username, serviceName: "", offer: offer))
         case .custom(let implementation):
+            self.lastCustomImplementation = implementation
             implementation.nextAuthenticationType(availableMethods: availableMethods, nextChallengePromise: nextChallengePromise)
         }
+    }
+
+    public func nextKeyboardInteractiveChallenge(
+        name: String,
+        instruction: String,
+        prompts: [(prompt: String, echo: Bool)],
+        responsePromise: EventLoopPromise<[String]>
+    ) {
+        guard let lastCustomImplementation else {
+            responsePromise.fail(SSHClientError.unsupportedKeyboardInteractiveAuthentication)
+            return
+        }
+
+        lastCustomImplementation.nextKeyboardInteractiveChallenge(
+            name: name,
+            instruction: instruction,
+            prompts: prompts,
+            responsePromise: responsePromise
+        )
     }
 }

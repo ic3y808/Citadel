@@ -177,7 +177,7 @@ final class Citadel2Tests: XCTestCase {
             
             func requestReceived(request: NIOSSH.NIOSSHUserAuthenticationRequest, responsePromise: NIOCore.EventLoopPromise<NIOSSH.NIOSSHUserAuthenticationOutcome>) {
                 switch request.request {
-                case .hostBased, .none, .password:
+                case .hostBased, .none, .password, .keyboardInteractive:
                     return responsePromise.succeed(.failure)
                 case .publicKey(let key):
                     guard key.publicKey == supportedKey else {

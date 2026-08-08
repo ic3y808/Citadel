@@ -1,5 +1,5 @@
 public enum SSHClientError: Error {
-    case unsupportedPasswordAuthentication, unsupportedPrivateKeyAuthentication, unsupportedHostBasedAuthentication
+    case unsupportedPasswordAuthentication, unsupportedPrivateKeyAuthentication, unsupportedHostBasedAuthentication, unsupportedKeyboardInteractiveAuthentication
     case channelCreationFailed
     case allAuthenticationOptionsFailed
 }
