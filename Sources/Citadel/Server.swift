@@ -178,7 +178,9 @@ final class CitadelServerDelegate: Sendable, GlobalRequestDelegate {
                     context: SSHContext(username: username)
                 )
             }
-        case .forwardedTCPIP:
+        case .forwardedTCPIP, .authAgent:
+            // Both are opened *by* a server toward a client. Citadel's server
+            // has no reason to accept either.
             return channel.eventLoop.makeFailedFuture(CitadelError.unsupported)
         }
     }

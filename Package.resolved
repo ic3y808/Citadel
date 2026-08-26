@@ -78,7 +78,7 @@
       "location" : "https://github.com/ic3y808/swift-nio-ssh.git",
       "state" : {
         "branch" : "feat/keyboard-interactive",
-        "revision" : "f10882aab8b308da52ee494afafd4e6419427e90"
+        "revision" : "c1abee50a5bf25290e5b1adb699cde690f14605a"
       }
     },
     {

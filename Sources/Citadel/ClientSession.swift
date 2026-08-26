@@ -9,6 +9,12 @@ final class SSHClientInboundChannelHandler: Sendable {
         [SSHRemotePortForward: TCPIPForwardHandler]()
     )
 
+    /// Serves the client's SSH agent over channels the server opens back after
+    /// `auth-agent-req@openssh.com`. Nil means agent forwarding is off, and
+    /// an inbound agent channel is refused rather than ignored.
+    typealias AuthAgentHandler = @Sendable (Channel) -> EventLoopFuture<Void>
+    let authAgentHandler = NIOLockedValueBox<AuthAgentHandler?>(nil)
+
     init() {}
 
     enum HandleRegistrationResult: Error {
@@ -30,6 +36,14 @@ final class SSHClientInboundChannelHandler: Sendable {
         }
     }
 
+    nonisolated func registerAuthAgent(handler: @escaping AuthAgentHandler) {
+        authAgentHandler.withLockedValue { $0 = handler }
+    }
+
+    nonisolated func unregisterAuthAgent() {
+        authAgentHandler.withLockedValue { $0 = nil }
+    }
+
     nonisolated func unregisterForwardedTCPIP(host: String, port: Int) {
         let bound = SSHRemotePortForward(
             host: host,
@@ -46,6 +60,16 @@ final class SSHClientInboundChannelHandler: Sendable {
             return channel.eventLoop.makeFailedFuture(CitadelError.unsupported)
         case .directTCPIP:
             return channel.eventLoop.makeFailedFuture(CitadelError.unsupported)
+        case .authAgent:
+            return authAgentHandler.withLockedValue { handler in
+                guard let handler else {
+                    // Forwarding was never asked for. Refusing is the correct
+                    // answer — accepting would expose the key store to a server
+                    // the user did not opt in to.
+                    return channel.eventLoop.makeFailedFuture(CitadelError.channelCreationFailed)
+                }
+                return handler(channel)
+            }
         case .forwardedTCPIP(let forwardedTCPIP):
             return forwardedTCPIPHosts.withLockedValue { hosts in
                 let bound = SSHRemotePortForward(

@@ -268,7 +268,8 @@ extension SSHClient {
 
     internal func _executeCommandStream(
         environment: [SSHChannelRequestEvent.EnvironmentRequest] = [],
-        mode: CommandMode
+        mode: CommandMode,
+        requestAgentForwarding: Bool = false
     ) async throws -> (channel: Channel, output: AsyncThrowingStream<ExecCommandOutput, Error>) {
         let (stream, streamContinuation) = AsyncThrowingStream<ExecCommandOutput, Error>.makeStream()
 
@@ -322,6 +323,21 @@ extension SSHClient {
             try await channel.triggerUserOutboundEvent(env)
         }
 
+        if requestAgentForwarding {
+            // Before the shell/exec request, matching OpenSSH's ordering: the
+            // server needs to know to forward the agent for the session it is
+            // about to start.
+            //
+            // wantReply is false deliberately. A server with
+            // AllowAgentForwarding=no answers CHANNEL_FAILURE, and with
+            // wantReply that failure would abort the whole session — losing the
+            // shell over an optional convenience. Declining agent forwarding
+            // should cost the agent, not the terminal.
+            try await channel.triggerUserOutboundEvent(
+                SSHChannelRequestEvent.AuthAgentRequest(wantReply: false)
+            )
+        }
+
         switch mode {
         case .pty(let request):
             try await channel.triggerUserOutboundEvent(request)
@@ -350,11 +366,13 @@ extension SSHClient {
     public func withPTY(
         _ request: SSHChannelRequestEvent.PseudoTerminalRequest,
         environment: [SSHChannelRequestEvent.EnvironmentRequest] = [],
+        requestAgentForwarding: Bool = false,
         perform: (_ inbound: TTYOutput, _ outbound: TTYStdinWriter) async throws -> Void
     ) async throws {
         let (channel, output) = try await _executeCommandStream(
             environment: environment,
-            mode: .pty(request)
+            mode: .pty(request),
+            requestAgentForwarding: requestAgentForwarding
         )
 
         func close() async throws {
